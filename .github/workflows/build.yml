@@ -2,9 +2,16 @@ name: Build & Release
 
 # No tag-push trigger: publishing the draft makes the tag, which would re-fire this against the now-immutable release
 on:
+  push:
+    branches: [dev, master, main]
+  pull_request:
   workflow_dispatch:
 
 permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -122,6 +129,7 @@ jobs:
   release:
     name: Draft release + attest
     needs: build
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write # create/update the release
