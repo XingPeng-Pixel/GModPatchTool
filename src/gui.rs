@@ -17,11 +17,11 @@ static ICON: LazyLock<icon::Icon> = LazyLock::new(|| {
 		include_bytes!("../GModPatchToolLogo.png"),
 		image::ImageFormat::Png,
 	)
-	.expect("failed to decode icon data")
+	.expect("解码图标数据失败")
 	.into_rgba8();
 	let (width, height) = logo.dimensions();
 
-	icon::from_rgba(logo.into_raw(), width, height).expect("failed to load icon data")
+	icon::from_rgba(logo.into_raw(), width, height).expect("加载图标数据失败")
 });
 
 #[derive(Debug, Clone)]
@@ -102,7 +102,7 @@ impl App {
 
 		Self {
 			title: String::from("GModPatchTool"),
-			term: iced_term::Terminal::new(term_id, term_settings).expect("Failed to create the new terminal instance"),
+			term: iced_term::Terminal::new(term_id, term_settings).expect("创建新终端实例失败"),
 		}
 	}
 

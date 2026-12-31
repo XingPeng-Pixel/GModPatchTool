@@ -42,6 +42,12 @@ jobs:
       - name: Set up Rust
         uses: actions-rust-lang/setup-rust-toolchain@46268bd060767258de96ed93c1251119784f2ab6 # v1.16.1
 
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "."
+          cache-on-failure: true
+
       # Windows: plain release exe; the pdb ships next to it so user backtraces resolve to file:line
       - name: Build (Windows)
         if: runner.os == 'Windows'
@@ -166,6 +172,41 @@ jobs:
           target_commitish: ${{ github.sha }} # publish creates the tag; without this it points at whatever master is by then
           draft: true # you publish manually -> locks immutable + green-check attestation
           fail_on_unmatched_files: true
+          files: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
+
+  pre-release:
+    name: Pre-release
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Compute checksums
+        run: |
+          (cd dist && sha256sum *.zip > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Create/update pre-release
+        uses: softprops/action-gh-release@b4309332981a82ec1c5618f44dd2e27cc8bfbfda # v3.0.0
+        with:
+          tag_name: pre-release
+          target_commitish: ${{ github.sha }}
+          name: Pre-release
+          prerelease: true
+          draft: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          body: |
+            Automatically built from `${{ github.sha }}` on `${{ github.ref_name }}`.
           files: |
             dist/*.zip
             dist/SHA256SUMS.txt

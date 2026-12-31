@@ -1,13 +1,11 @@
 // Version and Manifest files
-const TEXT_SERVER_ROOTS: [&str; 2] = [
-	"https://raw.githubusercontent.com/solsticegamestudios/GModPatchTool/refs/heads/files/",
-	"https://solsticegamestudios.com/gmodpatchtool/"
+const TEXT_SERVER_ROOTS: [&str; 1] = [
+	"http://t23.sjcmc.cn:34228/d/Share/GModPatchTool/"
 ];
 
 // Patch files
-const BINARY_SERVER_ROOTS: [&str; 2] = [
-	"https://media.githubusercontent.com/media/solsticegamestudios/GModPatchTool/refs/heads/files/",
-	"https://solsticegamestudios.com/gmodpatchtool/"
+const BINARY_SERVER_ROOTS: [&str; 1] = [
+	"http://t23.sjcmc.cn:34228/d/Share/GModPatchTool/"
 ];
 
 //const GMOD_STEAM_APPID: u64 = 4000;
@@ -412,7 +410,7 @@ fn color_code(color: &str) -> String {
 
 // Yellow while there's another server or try left, red once there isn't
 fn retry_label(servers: &[&str], server_id: u8, writer_is_interactive: bool) -> String {
-	if (server_id as usize) < servers.len() { color_label("Retrying", "yellow", writer_is_interactive) } else { color_label("Failed to Download", "red", writer_is_interactive) }
+	if (server_id as usize) < servers.len() { color_label("重试中", "yellow", writer_is_interactive) } else { color_label("下载失败", "red", writer_is_interactive) }
 }
 
 // reqwest only says "error sending request", the actual cause is further down the chain
@@ -466,13 +464,14 @@ where
 		let url = servers[server_id as usize].to_string() + filename;
 
 		let mut builder = reqwest::Client::builder();
+		let https_only = servers[server_id as usize].starts_with("https://");
 
 		if no_system_proxy {
 			builder = builder.no_proxy();
 		}
 
 		let client = builder
-			.https_only(true) // Never follow a redirect down to plaintext HTTP
+			.https_only(https_only) // 对 HTTPS 源站禁止降级到明文 HTTP；HTTP 源站允许明文
 			.connect_timeout(std::time::Duration::new(10, 0)) // Initial connection failure
 			.read_timeout(std::time::Duration::new(10, 0)) // Stall detection
 			//.timeout(std::time::Duration::new(size, 0)) // TODO: Total DEADLINE timeout (downloading too slow)
@@ -733,7 +732,7 @@ where
 
 		if let Ok(file_hash) = file_hash_result
 			&& file_hash == target_hash {
-				terminal_write(writer, format!("\t{} (From Cache): {filename}", color_label("Downloaded", "green", writer_is_interactive)).as_str(), true, None);
+				terminal_write(writer, format!("\t{}（来自缓存）：{filename}", color_label("已下载", "green", writer_is_interactive)).as_str(), true, None);
 				return Ok(());
 			}
 	}
@@ -750,7 +749,7 @@ where
 			let create_dir_result = tokio::fs::create_dir_all(cache_file_path_dir).await;
 
 			if let Err(error) = create_dir_result {
-				terminal_write(writer, format!("\t{}: {filename} | 步骤 1：{error}", color_label("Failed to Download", "red", writer_is_interactive)).as_str(), true, None);
+				terminal_write(writer, format!("\t{}: {filename} | 步骤 1：{error}", color_label("下载失败", "red", writer_is_interactive)).as_str(), true, None);
 				return Err(());
 			}
 		}
@@ -762,7 +761,7 @@ where
 
 			let decompress_result = zstd::stream::copy_decode(&response_bytes[..], &mut bytes);
 			if let Err(error) = decompress_result {
-				terminal_write(writer, format!("\t{}: {filename} | {error}", color_label("Failed to Decompress", "red", writer_is_interactive)).as_str(), true, None);
+				terminal_write(writer, format!("\t{}: {filename} | {error}", color_label("解压失败", "red", writer_is_interactive)).as_str(), true, None);
 				return Err(());
 			}
 
@@ -771,7 +770,7 @@ where
 
 		let write_result = tokio::fs::write(cache_file_path.clone(), bytes).await;
 		if let Err(error) = write_result {
-			terminal_write(writer, format!("\t{}: {filename} | 步骤 2：{error}", color_label("Failed to Download", "red", writer_is_interactive)).as_str(), true, None);
+			terminal_write(writer, format!("\t{}: {filename} | 步骤 2：{error}", color_label("下载失败", "red", writer_is_interactive)).as_str(), true, None);
 			return Err(());
 		}
 
@@ -780,14 +779,14 @@ where
 			Ok(file_hash) => {
 				if file_hash == target_hash {
 					let size_mib = response_bytes.len() as f64 / 0x100000 as f64;
-					terminal_write(writer, format!("\t{} [{size_mib:.2} MiB]: {filename}", color_label("Downloaded", "green", writer_is_interactive)).as_str(), true, None);
+					terminal_write(writer, format!("\t{} [{size_mib:.2} MiB]: {filename}", color_label("已下载", "green", writer_is_interactive)).as_str(), true, None);
 					return Ok(());
 				} else {
-					terminal_write(writer, format!("\t{}: {filename} | 步骤 4：校验和不匹配", color_label("Failed to Download", "red", writer_is_interactive)).as_str(), true, None);
+					terminal_write(writer, format!("\t{}: {filename} | 步骤 4：校验和不匹配", color_label("下载失败", "red", writer_is_interactive)).as_str(), true, None);
 				}
 			},
 			Err(error) => {
-				terminal_write(writer, format!("\t{}: {filename} | 步骤 3：{error}", color_label("Failed to Download", "red", writer_is_interactive)).as_str(), true, None);
+				terminal_write(writer, format!("\t{}: {filename} | 步骤 3：{error}", color_label("下载失败", "red", writer_is_interactive)).as_str(), true, None);
 			}
 		}
 	}
@@ -824,11 +823,11 @@ where
 	if new_integrity_status == IntegrityStatus::NeedDelete {
 		if let Err(delete_error) = std::fs::remove_file(&gmod_file_path)
 			&& let Err(truncate_error) = File::create(&gmod_file_path) {
-				terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string}:\n\tDelete: {delete_error}\n\tTruncate: {truncate_error}", color_label("Failed to Patch", "red", writer_is_interactive)).as_str(), true, None);
+				terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string}:\n\t删除：{delete_error}\n\t截断：{truncate_error}", color_label("修补失败", "red", writer_is_interactive)).as_str(), true, None);
 				return new_integrity_status;
 			}
 
-		terminal_write(writer, format!("\t{}: {filename}", color_label("Patched", "green", writer_is_interactive)).as_str(), true, None);
+		terminal_write(writer, format!("\t{}: {filename}", color_label("已修补", "green", writer_is_interactive)).as_str(), true, None);
 		new_integrity_status = IntegrityStatus::Fixed;
 		integrity_status_string = integrity_status_strings[&new_integrity_status];
 	}
@@ -842,7 +841,7 @@ where
 			let create_dir_result = std::fs::create_dir_all(gmod_file_path_dir);
 
 			if let Err(error) = create_dir_result {
-				terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string}: {error}", color_label("Failed to Patch", "red", writer_is_interactive)).as_str(), true, None);
+				terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string}: {error}", color_label("修补失败", "red", writer_is_interactive)).as_str(), true, None);
 				return new_integrity_status;
 			}
 		}
@@ -856,7 +855,7 @@ where
 				let copy_result = std::fs::copy(original_cache_file_path, &gmod_file_path);
 
 				if let Err(error) = copy_result {
-					terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string}: {error}", color_label("Failed to Patch", "red", writer_is_interactive)).as_str(), true, None);
+					terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string}: {error}", color_label("修补失败", "red", writer_is_interactive)).as_str(), true, None);
 					return new_integrity_status;
 				}
 
@@ -864,7 +863,7 @@ where
 				integrity_status_string = integrity_status_strings[&new_integrity_status];
 			},
 			Err(error) => {
-				terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string}: {error}", color_label("Failed to Patch", "red", writer_is_interactive)).as_str(), true, None);
+				terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string}: {error}", color_label("修补失败", "red", writer_is_interactive)).as_str(), true, None);
 				return new_integrity_status;
 			}
 		}
@@ -879,7 +878,7 @@ where
 			let create_dir_result = std::fs::create_dir_all(gmod_file_path_dir);
 
 			if let Err(error) = create_dir_result {
-				terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string}: {error}", color_label("Failed to Patch", "red", writer_is_interactive)).as_str(), true, None);
+				terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string}: {error}", color_label("修补失败", "red", writer_is_interactive)).as_str(), true, None);
 				return new_integrity_status;
 			}
 		}
@@ -887,7 +886,7 @@ where
 		let create_result = File::create(&gmod_file_path);
 
 		if let Err(error) = create_result {
-			terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string}: {error}", color_label("Failed to Patch", "red", writer_is_interactive)).as_str(), true, None);
+			terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string}: {error}", color_label("修补失败", "red", writer_is_interactive)).as_str(), true, None);
 			return new_integrity_status;
 		}
 
@@ -900,7 +899,7 @@ where
 		let gmod_file_path = match path_to_canonical_pathbuf(gmod_file_path, false) {
 			Ok(gmod_file_path) => gmod_file_path,
 			Err(error) => {
-				terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string} / 步骤 1：{error}", color_label("Failed to Patch", "red", writer_is_interactive)).as_str(), true, None);
+				terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string} / 步骤 1：{error}", color_label("修补失败", "red", writer_is_interactive)).as_str(), true, None);
 				return new_integrity_status;
 			}
 		};
@@ -911,7 +910,7 @@ where
 		let patch_file_path = match path_to_canonical_pathbuf(extend_pathbuf_and_return(cache_dir.to_path_buf(), &patch_file_parts[..]), false) {
 			Ok(patch_file_path) => patch_file_path,
 			Err(error) => {
-				terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string} / 步骤 2：{error}", color_label("Failed to Patch", "red", writer_is_interactive)).as_str(), true, None);
+				terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string} / 步骤 2：{error}", color_label("修补失败", "red", writer_is_interactive)).as_str(), true, None);
 				return new_integrity_status;
 			}
 		};
@@ -919,7 +918,7 @@ where
 		let gmod_file = match std::fs::read(gmod_file_path.clone()) {
 			Ok(gmod_file) => gmod_file,
 			Err(error) => {
-				terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string} / 步骤 3：{error}", color_label("Failed to Patch", "red", writer_is_interactive)).as_str(), true, None);
+				terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string} / 步骤 3：{error}", color_label("修补失败", "red", writer_is_interactive)).as_str(), true, None);
 				return new_integrity_status;
 			}
 		};
@@ -927,7 +926,7 @@ where
 		let patch_file = match std::fs::read(patch_file_path) {
 			Ok(patch_file) => patch_file,
 			Err(error) => {
-				terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string} / Step 4: {error}", color_label("Failed to Patch", "red", writer_is_interactive)).as_str(), true, None);
+				terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string} / 步骤 4：{error}", color_label("修补失败", "red", writer_is_interactive)).as_str(), true, None);
 				return new_integrity_status;
 			}
 		};
@@ -935,7 +934,7 @@ where
 		let patcher = match Bspatch::new(&patch_file) {
 			Ok(patcher) => patcher,
 			Err(error) => {
-				terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string} / Step 5: {error}", color_label("Failed to Patch", "red", writer_is_interactive)).as_str(), true, None);
+				terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string} / 步骤 5：{error}", color_label("修补失败", "red", writer_is_interactive)).as_str(), true, None);
 				return new_integrity_status;
 			}
 		};
@@ -944,7 +943,7 @@ where
 		let patch_result = patcher.apply(&gmod_file, io::Cursor::new(&mut new_gmod_file));
 
 		if let Err(error) = patch_result {
-			terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string} / Step 6: {error}", color_label("Failed to Patch", "red", writer_is_interactive)).as_str(), true, None);
+			terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string} / 步骤 6：{error}", color_label("修补失败", "red", writer_is_interactive)).as_str(), true, None);
 			return new_integrity_status;
 		}
 
@@ -952,18 +951,18 @@ where
 		let file_hash = format!("{}", blake3::hash(&new_gmod_file));
 
 		if file_hash != hashes["fixed"] {
-			terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string} / 步骤 7：校验和不匹配", color_label("Failed to Patch", "red", writer_is_interactive)).as_str(), true, None);
+			terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string} / 步骤 7：校验和不匹配", color_label("修补失败", "red", writer_is_interactive)).as_str(), true, None);
 			return new_integrity_status;
 		}
 
 		let write_result = std::fs::write(&gmod_file_path, &new_gmod_file);
 
 		if let Err(error) = write_result {
-			terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string} / Step 8: {error}", color_label("Failed to Patch", "red", writer_is_interactive)).as_str(), true, None);
+			terminal_write(writer, format!("\t{}: {filename} | {integrity_status_string} / 步骤 8：{error}", color_label("修补失败", "red", writer_is_interactive)).as_str(), true, None);
 			return new_integrity_status;
 		}
 
-		terminal_write(writer, format!("\t{}: {filename}", color_label("Patched", "green", writer_is_interactive)).as_str(), true, None);
+		terminal_write(writer, format!("\t{}: {filename}", color_label("已修补", "green", writer_is_interactive)).as_str(), true, None);
 		new_integrity_status = IntegrityStatus::Fixed;
 	}
 
@@ -1132,7 +1131,7 @@ where
 				terminal_write(writer, "\x1B[0K\n", false, None);
 			}
 		} else {
-			let elevated_msg = format!("你正在以 root/管理员身份运行 GModPatchTool{}. This may cause issues and is not typically necessary.\n\n如果你清楚自己在做什么，可以使用 --run-as-root-with-security-risk 参数允许以该身份运行。正在中止...", if cfg!(windows) { "（用户账户控制是否已关闭？）" } else { "" });
+			let elevated_msg = format!("你正在以 root/管理员身份运行 GModPatchTool{}。这可能会导致问题，通常没有必要。\n\n如果你清楚自己在做什么，可以使用 --run-as-root-with-security-risk 参数允许以该身份运行。正在中止...", if cfg!(windows) { "（用户账户控制是否已关闭？）" } else { "" });
 			return Err(AlmightyError::Generic(elevated_msg));
 		}
 	}
@@ -1406,7 +1405,7 @@ where
 	}
 
 	for (gmod_manifest_path, _) in gmod_manifest_errors {
-		terminal_write(writer, format!("WARNING: Skipped a corrupt appmanifest_4000.acf. Is it from an old install?\n\t{}\n", gmod_manifest_path.to_string_lossy()).as_str(), true, if writer_is_interactive { Some("yellow") } else { None });
+		terminal_write(writer, format!("警告：已跳过损坏的 appmanifest_4000.acf。它是否来自旧的安装？\n\t{}\n", gmod_manifest_path.to_string_lossy()).as_str(), true, if writer_is_interactive { Some("yellow") } else { None });
 	}
 
 	let gmod_steam_library_path = gmod_steam_library_path.unwrap();
@@ -1577,7 +1576,7 @@ where
 
 	let platform_branch_files = platform_branches.unwrap().get(&gmod_branch);
 	if platform_branch_files.is_none() {
-		return Err(AlmightyError::Generic(format!("Garry's Mod 的此测试分支（{gmod_branch}）不受支持！ Please go to Steam > Garry's Mod > Properties > Betas, select the x86-64 beta, then try again.")));
+		return Err(AlmightyError::Generic(format!("Garry's Mod 的此测试分支（{gmod_branch}）不受支持！请前往 Steam > Garry's Mod > 属性 > 测试版，选择 x86-64 测试版，然后重试。")));
 	}
 
 	let platform_branch_files = platform_branch_files.unwrap();
@@ -1837,7 +1836,7 @@ where
 										terminal_write(writer, format!("\t{filename}").as_str(), true, None);
 									},
 									Err(error) => {
-										terminal_write(writer, format!("\t{}: {filename} | {error}", color_label("Failed to Apply Permissions", "red", writer_is_interactive)).as_str(), true, None);
+										terminal_write(writer, format!("\t{}: {filename} | {error}", color_label("应用权限失败", "red", writer_is_interactive)).as_str(), true, None);
 
 										// Re-applying perms can fail on already-fine files we don't own; only a missing bit is fatal
 										if !already_executable {
@@ -1847,7 +1846,7 @@ where
 								}
 							},
 							Err(error) => {
-								terminal_write(writer, format!("\t{}: {filename} | {error}", color_label("Failed to Apply Permissions", "red", writer_is_interactive)).as_str(), true, None);
+								terminal_write(writer, format!("\t{}: {filename} | {error}", color_label("应用权限失败", "red", writer_is_interactive)).as_str(), true, None);
 							}
 						}
 					}
@@ -1907,7 +1906,7 @@ where
 								terminal_write(writer, "\t部分库预热失败！首次启动时 macOS 翻译新文件可能会较慢。", true, if writer_is_interactive { Some("yellow") } else { None });
 							},
 							Ok(Err(error)) => {
-								terminal_write(writer, format!("\t预热失败：{error}\n\tThe first launch may be slow while macOS translates the new files.").as_str(), true, if writer_is_interactive { Some("yellow") } else { None });
+								terminal_write(writer, format!("\t预热失败：{error}\n\t首次启动时，macOS 翻译新文件可能会较慢。").as_str(), true, if writer_is_interactive { Some("yellow") } else { None });
 							},
 							Err(_) => {
 								terminal_write(writer, "\t超时！首次启动时 macOS 翻译新文件可能会较慢。", true, if writer_is_interactive { Some("yellow") } else { None });
@@ -1931,7 +1930,7 @@ where
 		if let Ok(gmod_chromiumcache_path) = gmod_chromiumcache_path {
 			terminal_write(writer, "\n正在清除 ChromiumCache...", true, None);
 			if let Err(error) = tokio::fs::remove_dir_all(gmod_chromiumcache_path).await {
-				terminal_write(writer, format!("\t失败：{error}\n\tYou may want to delete ChromiumCache from the GarrysMod directory manually!").as_str(), true, if writer_is_interactive { Some("yellow") } else { None });
+				terminal_write(writer, format!("\t失败：{error}\n\t你可能需要手动从 GarrysMod 目录中删除 ChromiumCache！").as_str(), true, if writer_is_interactive { Some("yellow") } else { None });
 			} else {
 				terminal_write(writer, "完成！", true, None);
 			}
@@ -1941,7 +1940,7 @@ where
 		if let Ok(gmod_chromiumcachemultirun_path) = gmod_chromiumcachemultirun_path {
 			terminal_write(writer, "\n正在清除 ChromiumCacheMultirun...", true, None);
 			if let Err(error) = tokio::fs::remove_dir_all(gmod_chromiumcachemultirun_path).await {
-				terminal_write(writer, format!("\t失败：{error}\n\tYou may want to delete ChromiumCacheMultirun from the GarrysMod directory manually!").as_str(), true, if writer_is_interactive { Some("yellow") } else { None });
+				terminal_write(writer, format!("\t失败：{error}\n\t你可能需要手动从 GarrysMod 目录中删除 ChromiumCacheMultirun！").as_str(), true, if writer_is_interactive { Some("yellow") } else { None });
 			} else {
 				terminal_write(writer, "完成！", true, None);
 			}
@@ -1951,7 +1950,7 @@ where
 		if let Ok(gmod_chromiumlog_path) = gmod_chromiumlog_path {
 			terminal_write(writer, "\n正在删除 chromium.log...", true, None);
 			if let Err(error) = tokio::fs::remove_file(gmod_chromiumlog_path).await {
-				terminal_write(writer, format!("\t失败：{error}\n\tYou may want to delete chromium.log from the GarrysMod directory manually!").as_str(), true, if writer_is_interactive { Some("yellow") } else { None });
+				terminal_write(writer, format!("\t失败：{error}\n\t你可能需要手动从 GarrysMod 目录中删除 chromium.log！").as_str(), true, if writer_is_interactive { Some("yellow") } else { None });
 			} else {
 				terminal_write(writer, "完成！", true, None);
 			}
@@ -2045,7 +2044,7 @@ fn delete_pid_lockfile() {
 }
 
 fn terminal_exit_handler() {
-	println!("\nPress Enter to exit...");
+	println!("\n按 Enter 键退出...");
 	std::io::stdin().read_line(&mut String::new()).unwrap();
 	delete_pid_lockfile();
 }

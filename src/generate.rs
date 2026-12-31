@@ -10,19 +10,19 @@ use serde::ser::Serialize;
 #[derive(Parser, Debug)]
 #[command(version)]
 struct Args {
-	/// Path for Original files shipped with GMod
+	/// 随 GMod 提供的原始文件的路径
 	original_src: PathBuf,
 
-	/// Path for Fixed (already-patched) files
+	/// 已修补（Fixed）文件的路径
 	fixed_src: PathBuf,
 
-	/// Path for where to put the output Patch (bsdiff) files
+	/// 输出补丁（bsdiff）文件的存放路径
 	patch_dest: PathBuf,
 
-	/// Path for where to copy the compressed versions of the Original files
+	/// 原始文件压缩版本的复制目标路径
 	original_dest: PathBuf,
 
-	/// Path for where to copy the compressed versions of the Symbol files
+	/// 符号文件压缩版本的复制目标路径
 	symbol_dest: PathBuf
 }
 
@@ -351,7 +351,7 @@ pub fn main() {
 	}
 
 	// The dest dirs get wiped with remove_dir_all, so none may overlap a source directory or another dest
-	for (dest_name, dest) in [("Patch Dest", &patch_dest), ("Original Dest", &original_dest), ("Symbol Dest", &symbol_dest)] {
+	for (dest_name, dest) in [("补丁目标", &patch_dest), ("原始文件目标", &original_dest), ("符号文件目标", &symbol_dest)] {
 		if dest.starts_with(&original_src) || original_src.starts_with(dest) || dest.starts_with(&fixed_src) || fixed_src.starts_with(dest) {
 			cmd.error(ErrorKind::ValueValidation, format!("{dest_name} 不能与源目录重叠。")).exit();
 		}
@@ -486,5 +486,5 @@ pub fn main() {
 	write_result.unwrap();
 
 	let now = now.elapsed().as_secs_f64();
-	println!("Patch generation complete! 耗时 {now} 秒.");
+	println!("补丁生成完成！耗时 {now} 秒。");
 }

@@ -2,7 +2,7 @@
 
 ![GModPatchTool](GModPatchToolLogo.png)
 
-***GModPatchTool** does what Facepunch [don't](https://github.com/Facepunch/gmod-html/pull/8)!*
+***GModPatchTool** 做了 Facepunch [没有做的事](https://github.com/Facepunch/gmod-html/pull/8)！*
 
 **由 Solstice Game Studios 制作（[solsticegamestudios.com](https://solsticegamestudios.com)）**
 
